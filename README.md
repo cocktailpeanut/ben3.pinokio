@@ -4,7 +4,7 @@
 
 This app provides a local, preview-first workspace for the public [BEN3 background-removal model](https://github.com/PramaLLC/BEN3). It produces transparent foregrounds and grayscale masks from images, transparent VP9 WebM clips, and solid-background H.264 MP4 clips. Inference runs on the computer hosting Pinokio.
 
-[Watch the 32-second demo (MP4)](https://raw.githubusercontent.com/cocktailpeanut/ben3.pinokio/main/media/ben3-cropped.mp4)
+https://github.com/user-attachments/assets/ba1a2ae9-1d63-496e-935b-8a6f60645895
 
 ## Run with Pinokio
 
