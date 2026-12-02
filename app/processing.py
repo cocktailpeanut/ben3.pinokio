@@ -1,4 +1,4 @@
-"""Shared job settings and the single-job BEN3 worker."""
+"""Shared job settings and the persistent BEN3 inference worker."""
 
 import gc
 import json
@@ -87,9 +87,9 @@ def emit(**event):
     print(json.dumps(event), flush=True)
 
 
-def load_model(opts):
+def model_parameters(opts):
+    """Return the effective BEN3 constructor arguments and local weights version."""
     import torch
-    from ben3 import BEN3
 
     device = opts["device"]
     if device == "auto":
@@ -111,20 +111,19 @@ def load_model(opts):
     kwargs = {
         "device": device,
         "image_size": opts["size"],
-        "use_fp16": opts["fp16"],
+        "use_fp16": device == "cuda" and opts["fp16"],
         "compile_model": opts["compile"],
-        "compile_mode": opts["compile_mode"],
     }
+    if opts["compile"]:
+        kwargs["compile_mode"] = opts["compile_mode"]
     if opts["source"] == "hub":
-        return BEN3.from_pretrained(
-            opts["repo"].strip(), filename=opts["filename"].strip(), **kwargs
-        )
-    path = (
-        DEFAULT_WEIGHTS
-        if opts["source"] == "installed"
-        else Path(opts["checkpoint"]).expanduser()
-    )
-    return BEN3(str(path), **kwargs)
+        kwargs.update(repo_id=opts["repo"].strip(), filename=opts["filename"].strip())
+        return kwargs, None
+    path = DEFAULT_WEIGHTS if opts["source"] == "installed" else Path(opts["checkpoint"]).expanduser()
+    path = path.resolve()
+    stamp = path.stat()
+    kwargs["checkpoint_path"] = str(path)
+    return kwargs, (stamp.st_dev, stamp.st_ino, stamp.st_size, stamp.st_mtime_ns)
 
 
 def process_images(model, folder, items):
@@ -197,11 +196,8 @@ def process_video(model, folder, item, opts):
     emit(index=index, state="ready", message="Ready to export")
 
 
-def run(folder):
-    job = json.loads((folder / "job.json").read_text(encoding="utf-8"))
-    opts = job["settings"]
-    model = load_model(opts)
-    pending = [i for i in job["items"] if i["state"] in ("queued", "processing") and not i.get("hidden")]
+def process_items(folder, opts, model, pending):
+    healthy = True
     for kind, consecutive in groupby(pending, key=lambda item: item["kind"]):
         items = list(consecutive)
         size = opts["batch"] if kind == "image" else 1
@@ -220,14 +216,46 @@ def run(folder):
                 else:
                     process_video(model, folder, group[0], opts)
             except Exception as exc:  # noqa: BLE001 - report model errors per group
+                healthy = False
                 for item in group:
                     emit(index=item["index"], state="error", message=str(exc))
                 gc.collect()
+    return healthy
+
+
+def run(folders):
+    model = loaded_parameters = None
+    for folder in folders:
+        job = json.loads((folder / "job.json").read_text(encoding="utf-8"))
+        pending = [
+            item for item in job["items"]
+            if item["state"] in ("queued", "processing") and not item.get("hidden")
+        ]
+        if pending:
+            opts = job["settings"]
+            parameters = model_parameters(opts)
+            if parameters != loaded_parameters:
+                emit(index=pending[0]["index"], state="processing", message="Loading BEN3")
+                from ben3 import BEN3
+
+                model = None
+                gc.collect()
+                kwargs, _ = parameters
+                constructor = BEN3.from_pretrained if "repo_id" in kwargs else BEN3
+                model = constructor(**kwargs)
+                loaded_parameters = parameters
+            if not process_items(folder, opts, model, pending):
+                model = loaded_parameters = None
+        emit(done=True)
 
 
 if __name__ == "__main__":
     try:
-        run(Path(sys.argv[1]))
+        if sys.argv[1:]:
+            folders = map(Path, sys.argv[1:])
+        else:
+            folders = (Path(json.loads(line)) for line in sys.stdin)
+        run(folders)
     except Exception as exc:  # noqa: BLE001 - report backend failures across the worker boundary
         emit(fatal=str(exc) or type(exc).__name__)
         sys.exit(1)

@@ -90,54 +90,74 @@ def stop_worker():
             pass
 
 
+def discard_worker():
+    """Reap a worker after its output reader has returned. Caller holds the lock."""
+    global worker
+    if worker is not None:
+        stop_worker()
+        worker.wait()
+        try:
+            worker.stdin.close()
+        except BrokenPipeError:
+            pass
+        worker.stdout.close()
+        worker = None
+
+
 def run_worker(job, folder):
     global worker
-    fatal = "The processing worker stopped. Try a smaller inference size or batch."
+    with lock:
+        if stopping.is_set() or worker_interrupted.is_set():
+            return None
+        if worker is not None and worker.poll() is not None:
+            discard_worker()
+        if worker is None:
+            worker = subprocess.Popen(
+                [sys.executable, "-u", str(APP / "processing.py")],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                encoding="utf-8", errors="replace", start_new_session=os.name != "nt",
+            )
+        process = worker
+        process.stdin.write(json.dumps(str(folder)) + "\n")
+        process.stdin.flush()
+
     active = None
-    with subprocess.Popen(
-        [sys.executable, "-u", str(APP / "processing.py"), str(folder)],
-        stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-        start_new_session=os.name != "nt",
-    ) as process:
-        with lock:
-            worker = process
-            if stopping.is_set() or worker_interrupted.is_set():
-                stop_worker()
-        for line in process.stdout:
-            if line.startswith("Processed ") and active is not None:
-                progress = re.search(r"Processed (\d+)/(\d+|\?)", line)
-                with lock:
-                    if progress and active["state"] == "processing" and not worker_interrupted.is_set():
-                        active["frame"] = int(progress[1])
-                        active["total"] = None if progress[2] == "?" else int(progress[2])
-                        active["message"] = f"Processing frame {progress[1]} of {progress[2]}"
-                continue
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(event, dict):
-                continue
-            if "fatal" in event:
-                fatal = event["fatal"]
-            elif "index" in event:
-                with lock:
-                    active = job["items"][event["index"]]
-                    if worker_interrupted.is_set():
-                        continue
-                    if active["state"] == "cancelled":
-                        # Cancellation raced the child's final check before a batch.
-                        if event["state"] == "processing":
-                            worker_interrupted.set()
-                            stop_worker()
-                        continue
-                    active.update(state=event["state"], message=event["message"])
-                    history.store(folder, job)
-    return fatal
+    for line in process.stdout:
+        if line.startswith("Processed ") and active is not None:
+            progress = re.search(r"Processed (\d+)/(\d+|\?)", line)
+            with lock:
+                if progress and active["state"] == "processing" and not worker_interrupted.is_set():
+                    active["frame"] = int(progress[1])
+                    active["total"] = None if progress[2] == "?" else int(progress[2])
+                    active["message"] = f"Processing frame {progress[1]} of {progress[2]}"
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        if event.get("done"):
+            return None
+        if "fatal" in event:
+            return event["fatal"]
+        if "index" in event:
+            with lock:
+                active = job["items"][event["index"]]
+                if worker_interrupted.is_set():
+                    continue
+                if active["state"] == "cancelled":
+                    # Cancellation raced the child's final check before a batch.
+                    if event["state"] == "processing":
+                        worker_interrupted.set()
+                        stop_worker()
+                    continue
+                active.update(state=event["state"], message=event["message"])
+                history.store(folder, job)
+    return "The processing worker stopped. Try a smaller inference size or batch."
 
 
 def run_job(job_id):
-    global worker
     folder = root / job_id
     job = jobs[job_id]
     while not stopping.is_set():
@@ -147,15 +167,17 @@ def run_job(job_id):
                 return
             worker_interrupted.clear()
             job["state"] = "processing"
-            first.update(state="processing", message="Loading BEN3")
+            if worker is None or worker.poll() is not None:
+                first.update(state="processing", message="Loading BEN3")
             history.store(folder, job)
         try:
             fatal = run_worker(job, folder)
         except OSError as exc:
             fatal = str(exc)
         with lock:
-            worker = None
             retry = worker_interrupted.is_set() or stopping.is_set()
+            if retry or fatal is not None:
+                discard_worker()
             for item in job["items"]:
                 if item["state"] == "cancelled":
                     history.discard_cancelled_outputs(folder, item["index"])
@@ -420,4 +442,6 @@ if __name__ == "__main__":
         with lock:
             stop_worker()
         executor.shutdown(wait=True, cancel_futures=True)
+        with lock:
+            discard_worker()
         server.server_close()

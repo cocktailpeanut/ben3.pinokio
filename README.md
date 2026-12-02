@@ -17,6 +17,8 @@ https://github.com/user-attachments/assets/ba1a2ae9-1d63-496e-935b-8a6f60645895
 
 **Advanced settings** controls inference size (default 1024), images or frames per model batch, device, CUDA half precision, model compilation and mode, model source, output frame rate, and a source frame limit. A frame limit of 12 processes the first 12 source frames. Leave frame rate and limit blank for the entire clip at its original rate. Apply changes and reprocess to make a new export. The color picker applies to MP4. Preview backdrops only change the display.
 
+BEN3 loads on the first job and stays in memory for later images and videos with the same model settings. Changing the export format or batch size reuses the model. Cancelling a running file stops the worker, so the next job loads BEN3 again.
+
 Automatic device selection prefers CUDA, then Apple MPS, then CPU. Lower inference size or batch size if memory is limited. The default installed checkpoint works offline. Alternatively enter a Hugging Face repository and weights filename, or the absolute path to a compatible local BEN3 .pth checkpoint. Compilation adds startup time and depends on the PyTorch build, device, and system toolchain.
 
 Pinokio supplies FFmpeg and FFprobe. MP4 export also requires its H.264 encoder and transparent WebM requires its VP9 encoder. Supported image extensions are PNG, JPEG, WebP, BMP, and TIFF. Video inputs are MP4, M4V, MOV, AVI, MKV, and WebM, subject to the codecs in OpenCV. The browser determines which original media it can display.
