@@ -1,0 +1,3 @@
+ben3 @ git+https://github.com/PramaLLC/BEN3.git@852e1a702beec9ab1d2fed2f09c9e36899f14c4e
+transformers==4.57.6
+Flask>=3.1,<4

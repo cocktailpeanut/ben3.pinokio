@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>BEN3</title>
+    <link rel="icon" href="/static/icon.png" />
+    <script src="/static/theme.js"></script>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script src="/static/studio.js" defer></script>
+  </head>
+  <body>
+    <header class="mast">
+      <div class="wrap mast-inner">
+        <div class="identity">
+          <img src="/static/icon.png" width="33" height="33" alt="" />
+          <h1>BEN3</h1>
+        </div>
+        <div class="mast-actions">
+          <div class="theme-switch segmented" role="group" aria-label="Color theme">
+            <button type="button" data-theme-choice="light" aria-label="Light theme" title="Light theme"><i data-icon="sun"></i></button>
+            <button type="button" data-theme-choice="dark" aria-label="Dark theme" title="Dark theme"><i data-icon="moon"></i></button>
+          </div>
+          <button type="button" class="primary import-files">
+            <i data-icon="plus"></i>Import files
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <input
+        id="files"
+        type="file"
+        accept=".jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff,.mp4,.mov,.m4v,.avi,.mkv,.webm"
+        multiple
+        hidden
+      />
+      <div id="notice" hidden role="alert"></div>
+      <div class="workspace">
+        <div class="panel editor">
+          <section class="preview" aria-label="Preview">
+            <div class="panel-head">
+              <div class="preview-file">
+                <h2 id="file-name">Preview</h2>
+                <span id="dimensions"></span>
+              </div>
+              <div id="views" class="segmented" aria-label="Preview mode">
+                <button data-view="compare">Compare</button
+                ><button data-view="original">Original</button
+                ><button data-view="cutout">Cutout</button
+                ><button data-view="mask">Mask</button>
+              </div>
+            </div>
+            <div class="canvas check" id="canvas">
+              <div id="viewport"><div id="art"></div></div>
+              <div id="compare-tools" hidden>
+                <div id="divider">
+                  <span><i data-icon="arrows"></i></span>
+                </div>
+                <input
+                  id="split"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="50"
+                  aria-label="Before and after comparison"
+                />
+                <span class="canvas-tag before">Original</span
+                ><span class="canvas-tag after">Cutout</span>
+              </div>
+              <div id="drop-hint" hidden>Drop to import</div>
+              <button id="empty" class="empty" hidden>
+                <i data-icon="upload"></i>Drop images or video<span
+                  >or choose files</span
+                >
+              </button>
+            </div>
+            <div class="canvas-foot">
+              <div class="swatches">
+                <span>Backdrop</span
+                ><button
+                  data-bg="check"
+                  class="check"
+                  aria-label="Checkerboard backdrop"
+                ></button
+                ><button data-bg="white" aria-label="White backdrop"></button
+                ><button data-bg="black" aria-label="Black backdrop"></button>
+              </div>
+              <div class="zoom">
+                <button id="minus" class="mini" aria-label="Zoom out">
+                  <i data-icon="minus"></i></button
+                ><button id="fit" title="Fit to preview">Fit</button
+                ><button id="plus" class="mini" aria-label="Zoom in">
+                  <i data-icon="plus"></i>
+                </button>
+              </div>
+            </div>
+          </section>
+          <section class="inspector" aria-labelledby="export-title">
+            <div class="export-head">
+              <h2 id="export-title">Export settings</h2>
+              <button id="advanced" class="text-button" aria-haspopup="dialog">
+                <i data-icon="tune"></i>Advanced settings
+              </button>
+            </div>
+            <div class="export-line">
+              <fieldset id="image-settings" class="output-picker" aria-label="Image output">
+                <label><input type="radio" name="output" value="cutout" checked />Cutout PNG</label>
+                <label><input type="radio" name="output" value="mask" />Mask PNG</label>
+              </fieldset>
+              <fieldset id="video-settings" class="output-picker" aria-label="Video output" hidden>
+                <label><input type="radio" name="video-format" value="webm" />Transparent WebM</label>
+                <label><input type="radio" name="video-format" value="mp4" />Solid MP4</label>
+              </fieldset>
+              <div class="export-actions">
+                <button id="rerun" class="mini" title="Process again" aria-label="Process again" hidden>
+                  <i data-icon="repeat"></i>
+                </button>
+                <button id="export" class="primary"><i data-icon="download"></i>Download PNG</button>
+              </div>
+            </div>
+            <fieldset id="video-options" aria-label="Video options" hidden>
+              <label><input id="audio" type="checkbox" checked />Keep source audio</label>
+              <label id="color-row" hidden>
+                <input id="color" type="color" value="#ffffff" />Background color
+              </label>
+            </fieldset>
+            <div id="status" role="status"></div>
+          </section>
+        </div>
+        <aside class="panel queue" aria-labelledby="queue-title">
+          <div class="panel-head">
+            <h2 id="queue-title">Queue <span id="count"></span></h2>
+            <button type="button" id="import" class="primary import-files">
+              <i data-icon="plus"></i>Import files
+            </button>
+          </div>
+          <p id="connection" role="status" hidden>Reconnecting to queue…</p>
+          <p id="queue-empty">No files in queue</p>
+          <ol id="queue-list" aria-label="Processing queue"></ol>
+          <button id="queue-toggle" class="text-button" aria-expanded="false" aria-controls="queue-list" hidden></button>
+        </aside>
+      </div>
+    </main>
+    <dialog id="dialog">
+      <form id="settings-form">
+        <div class="dialog-head">
+          <h2>Advanced settings</h2>
+          <button
+            type="button"
+            class="mini"
+            id="close"
+            aria-label="Close settings"
+          >
+            <i data-icon="close"></i>
+          </button>
+        </div>
+        <div class="fields">
+          <label
+            >Processing device<select name="device">
+              <option value="auto">Automatic</option>
+              <option value="cpu">CPU</option>
+              <option value="cuda">NVIDIA CUDA</option>
+              <option value="mps">Apple GPU (MPS)</option>
+            </select></label
+          >
+          <label
+            >Inference size (px)<input
+              name="size"
+              type="number"
+              min="16"
+              step="16"
+              value="1024"
+              required
+          /></label>
+          <label
+            >Batch size<input
+              name="batch"
+              type="number"
+              min="1"
+              step="1"
+              value="1"
+              required
+          /></label>
+          <label class="line"
+            >CUDA half precision<input name="fp16" type="checkbox" checked
+          /></label>
+          <label class="line"
+            >Compile model<input name="compile" type="checkbox"
+          /></label>
+          <label id="compile-row" hidden
+            >Compilation mode<select name="compile_mode">
+              <option value="reduce-overhead">Reduce overhead</option>
+              <option value="default">Default</option>
+              <option value="max-autotune">Max autotune</option>
+              <option value="max-autotune-no-cudagraphs">
+                Max autotune without CUDA graphs
+              </option>
+            </select></label
+          >
+          <label class="wide"
+            >Model source<select name="source">
+              <option value="installed">Installed BEN3</option>
+              <option value="hub">Hugging Face repository</option>
+              <option value="local">Local checkpoint</option>
+            </select></label
+          >
+          <label data-source="hub" hidden
+            >Repository<input name="repo" value="PramaLLC/BEN3"
+          /></label>
+          <label data-source="hub" hidden
+            >Weights filename<input name="filename" value="ben3.pth"
+          /></label>
+          <label class="wide" data-source="local" hidden
+            >Full path to .pth file<input
+              name="checkpoint"
+              placeholder="Path on this computer"
+          /></label>
+          <h3 class="wide">Video</h3>
+          <label
+            >Output frame rate<input
+              name="fps"
+              type="number"
+              min="0.001"
+              step="any"
+              placeholder="Use source rate"
+          /></label>
+          <label
+            >Source frame limit<input
+              name="limit"
+              type="number"
+              min="1"
+              placeholder="Full clip"
+          /></label>
+        </div>
+        <div class="dialog-actions">
+          <button class="text-button" type="button" id="defaults">
+            Restore defaults</button
+          ><button class="primary" type="submit">Apply settings</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>
